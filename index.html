@@ -158,7 +158,19 @@ figure.fig figcaption{margin-top:.5rem;text-align:center}
 .attempts{margin-top:2rem}
 .attempts h3{margin:0;font-size:16px;font-weight:700}
 .attempt-list{list-style:none;margin:.75rem 0 0;padding:0;display:flex;flex-direction:column;gap:.5rem}
-.attempt-item{display:flex;align-items:center;gap:.75rem;border-radius:var(--radius);background:var(--surface);padding:.75rem 1rem}
+.attempts-head{display:flex;align-items:center;gap:.5rem}
+.attempts-head h3{flex:1}
+.clear-ask{font-size:14px;color:var(--dim)}
+.clear-btn{border-radius:9999px;border:1px solid var(--border);background:var(--surface);padding:6px 1rem;font-size:14px;font-weight:500;color:var(--dim)}
+.clear-btn.danger{background:var(--danger);border-color:transparent;color:#fff;font-weight:600}
+.attempt-row{display:flex;align-items:center;gap:.5rem;border-radius:var(--radius);background:var(--surface);padding-right:.75rem}
+.attempt-item{display:flex;flex:1;min-width:0;align-items:center;gap:.75rem;padding:.75rem 1rem;text-align:left}
+.attempt-delete{flex-shrink:0;border-radius:9999px;border:1px solid var(--border);padding:6px .75rem;font-size:14px;font-weight:500;color:var(--dim)}
+.attempt-delete.danger{background:var(--danger);border-color:transparent;color:#fff;font-weight:600}
+.attempt-confirm{display:flex;flex-shrink:0;align-items:center;gap:6px}
+.attempt-confirm .ask{font-size:12px;color:var(--dim)}
+@media (max-width:480px){.attempt-confirm .ask{display:none}}
+.attempt-chevron{flex-shrink:0;color:var(--dim)}
 .attempt-item .grow{min-width:0;flex:1}
 .attempt-label{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .attempt-date{display:block;margin-top:2px;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
@@ -227,10 +239,23 @@ figure.fig figcaption{margin-top:.5rem;text-align:center}
 .wrong-choices li{border-radius:8px;padding:8px 12px;color:var(--dim)}
 .wrong-choices li.is-answer{background:var(--accent-soft);font-weight:600;color:var(--text)}
 .wrong-choices li.is-mine{color:var(--danger);text-decoration:line-through}
-.no-answer{margin:8px 0 0;font-size:14px;color:var(--danger)}
+.no-answer{margin:8px 0 0;font-size:14px;font-weight:500;color:var(--danger)}
 .wrong-exp{margin-top:.75rem;border-top:1px solid var(--border);padding-top:.75rem}
 .wrong-exp .exp-head{margin:0;font-size:14px;font-weight:600}
 .wrong-exp .exp-body{margin:4px 0 0;white-space:pre-wrap;font-size:14px;line-height:1.625;color:var(--dim)}
+/* 오답 다시 보기 */
+.review-back{border-radius:9999px;border:1px solid var(--border);background:var(--surface);padding:6px 1rem;font-size:14px;font-weight:500;color:var(--dim)}
+.review-panel{margin-top:1rem;border-radius:var(--radius);background:var(--panel);padding:1.25rem;color:var(--panel-text)}
+.review-panel .r-label{margin:0;font-size:14px;opacity:.7}
+.review-line{margin:6px 0 0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.75rem;row-gap:.25rem;font-variant-numeric:tabular-nums}
+.review-score{font-size:30px;font-weight:700;line-height:1}
+.review-score .unit{font-size:18px;font-weight:600;color:var(--accent)}
+.review-date{font-size:14px;opacity:.7}
+.review-notice{margin:1rem 0 0;border-radius:var(--radius);background:var(--accent-soft);padding:1rem;font-size:14px;line-height:1.625}
+.review-empty{margin:1.5rem 0 0;text-align:center;font-weight:500}
+.review-head-row{margin-top:1rem;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.review-head-row h3{margin:0;min-width:0;flex:1;font-size:16px;font-weight:700}
+.review-head-row .primary-btn{width:auto}
 </style>
 </head>
 <body>
@@ -258,6 +283,9 @@ const state = {
   grading: "immediate",
   session: null,      // {mode,label,grading,questions}
   quiz: null,         // 진행 상태
+  reviewAttemptId: null, // 오답 다시 보기 중인 푼 기록 id
+  confirmClear: false,   // 기록 지우기 확인 중
+  confirmDeleteId: null, // 개별 삭제 확인 중인 기록 id
 };
 
 let attempts = [];
@@ -535,6 +563,7 @@ function randomQuestions(){
 }
 function quizHtml(){
   if (state.session) return sessionHtml();
+  if (state.reviewAttemptId !== null) return reviewHtml();
   const total = QUESTIONS.length;
   let out = '<section class="page" aria-label="문제풀기"><h2 class="page-title">문제풀기'
     + '<span class="sub tnum">전체 ' + total + '문항</span></h2>'
@@ -599,13 +628,35 @@ function quizHtml(){
   }
 
   if (attempts.length){
-    out += '<section class="attempts" aria-label="푼 기록"><h3>푼 기록</h3><ul class="attempt-list">'
-      + attempts.slice(0, 10).map(a =>
-          '<li class="attempt-item"><span class="grow"><span class="attempt-label">' + esc(a.label) + "</span>"
-          + '<span class="attempt-date">' + esc(new Date(a.createdAt).toLocaleString("ko-KR",
-              { month:"numeric", day:"numeric", hour:"numeric", minute:"2-digit" })) + "</span></span>"
-          + '<span class="attempt-score"><strong>' + a.correct + "/" + a.total + '</strong><span class="pts">'
-          + (a.total > 0 ? formatScore((a.correct / a.total) * 100) : 0) + "점</span></span></li>").join("")
+    out += '<section class="attempts" aria-label="푼 기록"><div class="attempts-head"><h3>푼 기록</h3>';
+    if (state.confirmClear){
+      out += '<span class="clear-ask">전부 지울까요?</span>'
+        + '<button type="button" class="clear-btn danger" data-action="clear-confirm">지우기</button>'
+        + '<button type="button" class="clear-btn" data-action="clear-cancel">취소</button>';
+    } else {
+      out += '<button type="button" class="clear-btn" data-action="clear-ask">기록 지우기</button>';
+    }
+    out += '</div><ul class="attempt-list">'
+      + attempts.slice(0, 10).map(a => {
+          const hasDetail = Array.isArray(a.wrong);
+          const confirming = state.confirmDeleteId === a.id;
+          return '<li class="attempt-row"><button type="button" class="attempt-item" data-action="open-review" data-id="' + a.id
+            + '" aria-label="' + esc(a.label) + ' 틀린 문제 다시 보기"><span class="grow"><span class="attempt-label">'
+            + esc(a.label) + "</span>"
+            + '<span class="attempt-date">' + esc(new Date(a.createdAt).toLocaleString("ko-KR",
+                { month:"numeric", day:"numeric", hour:"numeric", minute:"2-digit" }))
+            + " · " + (hasDetail ? "틀린·미답 " + a.wrong.length + "문항 다시 보기" : "틀린 문제 다시 보기")
+            + "</span></span>"
+            + '<span class="attempt-score"><strong>' + a.correct + "/" + a.total + '</strong><span class="pts">'
+            + (a.total > 0 ? formatScore((a.correct / a.total) * 100) : 0) + "점</span></span>"
+            + '<span aria-hidden="true" class="attempt-chevron">›</span></button>'
+            + (confirming
+              ? '<span class="attempt-confirm"><span class="ask">이 기록만 지울까요?</span>'
+                + '<button type="button" class="attempt-delete danger" data-action="delete-attempt-confirm" data-id="' + a.id + '" aria-label="' + esc(a.label) + ' 기록 삭제 확인">삭제</button>'
+                + '<button type="button" class="attempt-delete" data-action="delete-attempt-cancel" aria-label="' + esc(a.label) + ' 기록 삭제 취소">취소</button></span>'
+              : '<button type="button" class="attempt-delete" data-action="delete-attempt-ask" data-id="' + a.id + '" aria-label="' + esc(a.label) + ' 기록 삭제">삭제</button>')
+            + '</li>';
+        }).join("")
       + "</ul></section>";
   }
   out += "</section>";
@@ -614,6 +665,7 @@ function quizHtml(){
 
 /* ---------- 풀기 세션 ---------- */
 function startSession(mode, label, questions, gradingOverride){
+  state.reviewAttemptId = null;
   state.session = { mode, label, grading: gradingOverride || state.grading, questions };
   state.quiz = {
     index: 0,
@@ -638,10 +690,60 @@ function questionMeta(q){
     ? "기출 · " + q.sourceLabel + " · " + q.subject + " · " + topicLabel
     : "예상 제" + q.round + "회 · " + q.subject + " · " + topicLabel + " · " + q.number + "번";
 }
-function saveAttempt(correct, total, label){
-  attempts.unshift({ id: Date.now(), label, total, correct, createdAt: new Date().toISOString() });
+function saveAttempt(correct, total, label, wrong){
+  // 틀린·미답 문항을 문항 내용째 저장해, 나중에 푼 기록에서 다시 볼 수 있게 한다.
+  attempts.unshift({ id: Date.now(), label, total, correct,
+    wrong: JSON.parse(JSON.stringify(wrong)), createdAt: new Date().toISOString() });
   attempts = attempts.slice(0, 50);
   try { localStorage.setItem("jeongigi-attempts", JSON.stringify(attempts)); } catch(e) {}
+}
+// 틀린·미답 문항 목록. 채점 결과 화면과 푼 기록의 오답 다시 보기가 함께 쓴다.
+function wrongListHtml(items){
+  return '<ul class="wrong-list">' + items.map(({ question: q, myAnswer: my }) =>
+    '<li class="wrong-item"><p class="q-meta">' + esc(questionMeta(q)) + "</p>"
+    + '<p class="q-stem">' + esc(q.stem) + "</p>"
+    + (q.figure ? '<div class="q-figure">' + figureHtml(q.figure) + "</div>" : "")
+    + '<ul class="wrong-choices">'
+    + q.choices.map((choice, ci) => {
+        const n = ci + 1, isAnswer = n === q.answer, isMine = n === my;
+        return '<li class="' + (isAnswer ? "is-answer" : isMine ? "is-mine" : "") + '">'
+          + CHOICE_MARKS[ci] + " " + esc(choice)
+          + (isAnswer ? " ← 정답" : "") + (isMine && !isAnswer ? " ← 내 답" : "") + "</li>";
+      }).join("")
+    + "</ul>"
+    + (my === null ? '<p class="no-answer">답 안 함</p>' : "")
+    + (q.explanation
+        ? '<div class="wrong-exp"><p class="exp-head">해설</p><p class="exp-body">' + esc(q.explanation) + "</p></div>"
+        : "")
+    + "</li>").join("") + "</ul>";
+}
+// 푼 기록 하나를 눌러 여는 오답 다시 보기.
+function reviewHtml(){
+  const attempt = attempts.find(a => a.id === state.reviewAttemptId);
+  let out = '<section class="page" aria-label="틀린 문제 다시 보기">'
+    + '<button type="button" class="review-back" data-action="review-back">← 푼 기록으로 돌아가기</button>';
+  if (!attempt){
+    return out + '<p class="empty-box">이 기록을 찾을 수 없어요. 이미 지워진 기록일 수 있어요.</p></section>';
+  }
+  out += '<div class="review-panel"><p class="r-label">' + esc(attempt.label) + "</p>"
+    + '<p class="review-line"><span class="review-score">'
+    + (attempt.total > 0 ? formatScore((attempt.correct / attempt.total) * 100) : 0)
+    + '<span class="unit">점</span></span>'
+    + "<span>전체 " + attempt.total + "문항 중 " + attempt.correct + "문항 맞힘</span>"
+    + '<span class="review-date">' + esc(new Date(attempt.createdAt).toLocaleString("ko-KR",
+        { month:"numeric", day:"numeric", hour:"numeric", minute:"2-digit" })) + "</span></p></div>";
+  if (!Array.isArray(attempt.wrong)){
+    out += '<p class="review-notice">이 기록은 문항별 답안이 저장되기 전에 푼 거라, 어떤 문항을 틀렸는지 다시 볼 수 없어요. '
+      + "이제부터 채점하는 기록은 틀린 문제와 답 안 한 문항이 저장돼서 여기서 다시 볼 수 있어요.</p>";
+  } else if (attempt.wrong.length === 0){
+    out += '<p class="review-empty">틀린 문제가 없어요. 채점한 문항을 전부 맞혔어요.</p>';
+  } else {
+    out += '<div class="review-head-row"><h3>틀린 문제 다시 보기 (' + attempt.wrong.length + '문항)</h3>'
+      + '<button type="button" class="primary-btn" data-action="retry-review-wrong">틀린 '
+      + attempt.wrong.length + "문항 다시 풀기</button></div>"
+      + wrongListHtml(attempt.wrong);
+  }
+  return out + "</section>";
 }
 function finishWith(indexes, partial){
   const { session, quiz } = state;
@@ -650,8 +752,10 @@ function finishWith(indexes, partial){
   quiz.partialFinish = partial;
   quiz.finished = true;
   // 기록의 전체 문항은 세트 전체 문항 수로 저장한다 (중간 종료도 전체 기준 환산).
+  const wrong = indexes.filter(i => quiz.answers[i] !== session.questions[i].answer)
+    .map(i => ({ question: session.questions[i], myAnswer: quiz.answers[i] }));
   saveAttempt(correct, session.questions.length,
-    partial ? session.label + " · 여기까지 " + indexes.length + "문항" : session.label);
+    partial ? session.label + " · 여기까지 " + indexes.length + "문항" : session.label, wrong);
   render();
   window.scrollTo(0, 0);
 }
@@ -742,7 +846,6 @@ function resultHtml(){
   const total = session.questions.length;
   const graded = quiz.gradedIndexes ?? session.questions.map((_,i)=>i);
   const gradedTotal = graded.length;
-  const gradedSet = new Set(graded);
   const finalCorrect = graded.filter(i => quiz.answers[i] === session.questions[i].answer).length;
   const wrongQuestions = graded.filter(i => quiz.answers[i] !== session.questions[i].answer)
     .map(i => session.questions[i]);
@@ -788,28 +891,10 @@ function resultHtml(){
       + " 틀린 문제가 없어요.</p>";
   } else {
     out += '<section class="wrong-section" aria-label="틀린 문제 다시 보기"><h3>틀린 문제 다시 보기 ('
-      + wrongQuestions.length + '문항)</h3><ul class="wrong-list">';
-    session.questions.forEach((q, i) => {
-      if (!gradedSet.has(i) || quiz.answers[i] === q.answer) return;
-      const my = quiz.answers[i];
-      out += '<li class="wrong-item"><p class="q-meta">' + esc(questionMeta(q)) + "</p>"
-        + '<p class="q-stem">' + esc(q.stem) + "</p>"
-        + (q.figure ? '<div class="q-figure">' + figureHtml(q.figure) + "</div>" : "")
-        + '<ul class="wrong-choices">'
-        + q.choices.map((choice, ci) => {
-            const n = ci + 1, isAnswer = n === q.answer, isMine = n === my;
-            return '<li class="' + (isAnswer ? "is-answer" : isMine ? "is-mine" : "") + '">'
-              + CHOICE_MARKS[ci] + " " + esc(choice)
-              + (isAnswer ? " ← 정답" : "") + (isMine && !isAnswer ? " ← 내 답" : "") + "</li>";
-          }).join("")
-        + "</ul>"
-        + (my === null ? '<p class="no-answer">답을 고르지 않았어요.</p>' : "")
-        + (q.explanation
-            ? '<div class="wrong-exp"><p class="exp-head">해설</p><p class="exp-body">' + esc(q.explanation) + "</p></div>"
-            : "")
-        + "</li>";
-    });
-    out += "</ul></section>";
+      + wrongQuestions.length + "문항)</h3>"
+      + wrongListHtml(graded.filter(i => quiz.answers[i] !== session.questions[i].answer)
+          .map(i => ({ question: session.questions[i], myAnswer: quiz.answers[i] })))
+      + "</section>";
   }
   out += "</section>";
   return out;
@@ -820,7 +905,42 @@ document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-action]");
   if (!btn || btn.disabled) return;
   const action = btn.dataset.action;
-  if (action === "tab"){ state.tab = btn.dataset.value; render(); }
+  if (action === "tab"){
+    state.tab = btn.dataset.value;
+    state.reviewAttemptId = null; state.confirmClear = false; state.confirmDeleteId = null;
+    render();
+  }
+  else if (action === "open-review"){
+    state.reviewAttemptId = Number(btn.dataset.id);
+    render(); window.scrollTo(0, 0);
+  }
+  else if (action === "review-back"){ state.reviewAttemptId = null; render(); }
+  else if (action === "retry-review-wrong"){
+    const attempt = attempts.find(a => a.id === state.reviewAttemptId);
+    if (attempt && Array.isArray(attempt.wrong) && attempt.wrong.length)
+      startSession("retry", attempt.label + " 오답 다시 풀기",
+        attempt.wrong.map(w => w.question), "immediate");
+  }
+  else if (action === "clear-ask"){ state.confirmClear = true; render(); }
+  else if (action === "clear-cancel"){ state.confirmClear = false; render(); }
+  else if (action === "clear-confirm"){
+    attempts = [];
+    state.confirmClear = false;
+    try { localStorage.setItem("jeongigi-attempts", JSON.stringify(attempts)); } catch(e) {}
+    render();
+  }
+  else if (action === "delete-attempt-ask"){
+    state.confirmDeleteId = Number(btn.dataset.id);
+    render();
+  }
+  else if (action === "delete-attempt-cancel"){ state.confirmDeleteId = null; render(); }
+  else if (action === "delete-attempt-confirm"){
+    const id = Number(btn.dataset.id);
+    attempts = attempts.filter(a => a.id !== id);
+    state.confirmDeleteId = null;
+    try { localStorage.setItem("jeongigi-attempts", JSON.stringify(attempts)); } catch(e) {}
+    render();
+  }
   else if (action === "toggle-topic"){
     const num = Number(btn.dataset.num);
     if (state.openIds.has(num)) state.openIds.delete(num); else state.openIds.add(num);
